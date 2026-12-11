@@ -272,6 +272,9 @@ def create_app(upstream_url=None, public_url=None, state_path=None, *, upstream_
 
     @app.get("/__tv/")
     def pairing_screen():
+        with state.lock:
+            if device_key() in state.devices:
+                return redirect("/", 303)
         return page("Sign in with your phone", '<div class="pair-layout">'
                     '<svg id="qr-code" role="img" aria-label="Scan to open phone pairing" hidden></svg>'
                     '<div class="pair-details"><p>Scan the QR code with a phone on your home Wi-Fi.</p>'

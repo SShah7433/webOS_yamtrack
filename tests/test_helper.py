@@ -192,13 +192,18 @@ class Integration(unittest.TestCase):
         self.assertNotIn('secret', state.read_text())
         self.assertNotIn(self.tv['ytv_device'], state.read_text())
 
-    def test_approved_pairing_survives_recreating_the_app(self):
+    def test_relaunch_after_helper_restart_skips_pairing_screen(self):
         self.pair()
         restarted = create_app(self.upstream.origin, self.origin, self.state.path,
                                upstream_request=self.upstream_request)
         self.client = restarted.test_client(use_cookies=False)
         self.assertTrue(json.loads(self.request('/__tv/status', self.tv)[2])['ready'])
-        self.assertEqual(self.request('/', self.tv)[0], 200)
+        status, headers, body = self.request('/__tv/', self.tv)
+        self.assertEqual((status, headers.get('Location')), (303, '/'))
+        self.assertNotIn(b'Sign in with your phone', body)
+        status, _, body = self.request(headers['Location'], self.tv)
+        self.assertEqual(status, 200)
+        self.assertIn(b'/__tv/client.js', body)
 
     def test_proxy_preserves_the_raw_path_query_and_repeated_response_headers(self):
         self.pair()
@@ -389,7 +394,13 @@ class Integration(unittest.TestCase):
     def test_expired_session_returns_to_pairing(self):
         self.pair()
         next(iter(self.state.devices.values()))['sessionid'] = 'expired'
-        self.assertEqual(self.request('/', self.tv)[1]['Location'], '/__tv/')
+        status, headers, _ = self.request('/__tv/', self.tv)
+        self.assertEqual((status, headers.get('Location')), (303, '/'))
+        status, headers, _ = self.request(headers['Location'], self.tv)
+        self.assertEqual((status, headers.get('Location')), (303, '/__tv/'))
+        status, _, body = self.request(headers['Location'], self.tv)
+        self.assertEqual(status, 200)
+        self.assertIn(b'Sign in with your phone', body)
         self.assertFalse(self.state.devices)
 
     def test_only_tv_css_is_lowered(self):
